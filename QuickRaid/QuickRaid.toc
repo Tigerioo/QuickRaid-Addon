@@ -1,0 +1,31 @@
+## Interface: 16001, 38002, 38001, 38000, 16000, 11509, 11508, 30405, 120105, 120100
+## Title: |cFFFFD100QuickRaid|r 虚拟组队
+## Notes: 魔兽世界无限服 & 时光服虚拟组队插件：5人虚拟小队无缝升级10/20/25/40人团本、统一 /q 队聊与世界大地图实时定位、关注（跨大小号在线感知）、永久团队码与一键真开组自动分队。
+## Author: Tigerio
+## Version: 1.0.0
+## IconTexture: Interface\Icons\INV_Misc_GroupLooking
+## SavedVariables: QuickRaidDB
+
+Core\Compat.lua
+Data\ForeverCatalog.lua
+Data\TitanCatalog.lua
+Core\Protocol.lua
+Core\Comm.lua
+Core\Identity.lua
+Core\ImportExport.lua
+Core\State.lua
+Core\Follows.lua
+Core\Scanner.lua
+Core\RosterBridge.lua
+
+UI\Theme.lua
+UI\RaidHUD.lua
+UI\WorldMapPins.lua
+UI\LaunchFrame.lua
+UI\FollowsPanel.lua
+UI\ManagerFrame.lua
+UI\Dialogs.lua
+UI\ContextMenu.lua
+UI\MinimapButton.lua
+
+Init.lua

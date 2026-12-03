@@ -1,0 +1,16 @@
+# macOS & Editors
+.DS_Store
+__MACOSX/
+._*
+.idea/
+.vscode/
+*.swp
+
+# Build artifacts & local exports
+*.zip
+dist/
+build/
+prototype/
+docs/*.pdf
+docs/*.html
+docs/images/
