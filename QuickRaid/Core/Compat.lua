@@ -1,7 +1,7 @@
 local ADDON_NAME, QR = ...
 
 QR.Name = ADDON_NAME or "QuickRaid"
-QR.Version = "1.0.0"
+QR.Version = "1.0.1"
 QR.Compat = {}
 QR.Events = {}
 

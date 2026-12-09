@@ -2,7 +2,7 @@
 ## Title: |cFFFFD100QuickRaid|r 虚拟组队
 ## Notes: 魔兽世界无限服 & 时光服虚拟组队插件：5人虚拟小队无缝升级10/20/25/40人团本、统一 /q 队聊与世界大地图实时定位、关注（跨大小号在线感知）、永久团队码与一键真开组自动分队。
 ## Author: Tigerio
-## Version: 1.0.0
+## Version: 1.0.1
 ## IconTexture: Interface\Icons\INV_Misc_GroupLooking
 ## SavedVariables: QuickRaidDB
 

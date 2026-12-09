@@ -1,7 +1,10 @@
 local _, QR = ...
 
 -- Unified Adaptive On-Screen HUD (QuickRaidHUDFrame):
---   - Size == 5 (Virtual Party): Sleek single-column party frame (Lv / HP / micro XP / Combat / Dead SOS / [拉真队] / [转团本])
+--   - Clean 2-row chrome:
+--       Row 1 (26px): Title + Window controls ([面板] [锁] [-])
+--       Row 2 (24px): Live status summary + Mode action buttons ([拉真队]/[转团本]/[队聊] or [活动码]/[开组]/[聊])
+--   - Size == 5 (Virtual Party): Spacious single-column party cards (Lv / safe HP / micro XP / zone)
 --   - Size >= 10 (Virtual Raid): Native Blizzard multi-column grid (10/20/25/40)
 --   - BOTH modes share the collapsible bottom /q quick-chat & [坐标] bar!
 --   - Strict Single-Window Rule: auto-hides whenever ManagerFrame is open.
@@ -21,11 +24,12 @@ local SLOT_GAP = 2
 local GROUP_HEADER_H = 16
 local GROUP_H = GROUP_HEADER_H + 5 * (SLOT_H + SLOT_GAP) + 4
 local GROUP_GAP = 5
-local HEADER_H = 22
-local PARTY_W = 296
-local PARTY_ROW_H = 42
-local PARTY_ROW_GAP = 3
-local CHAT_BAR_H = 26
+local HEADER_H = 26
+local SUB_H = 26
+local PARTY_W = 312
+local PARTY_ROW_H = 44
+local PARTY_ROW_GAP = 4
+local CHAT_BAR_H = 28
 local STATUS_BAR_TEX = "Interface\\TargetingFrame\\UI-StatusBar"
 
 function QR.UI.RaidHUD:Init()
@@ -41,13 +45,14 @@ function QR.UI.RaidHUD:Init()
     f:SetPoint(pos.point or "TOPLEFT", UIParent, pos.relPoint or "TOPLEFT", pos.x or 18, pos.y or -120)
     f:SetScale(QR.State.db.settings.hudScale or 1.0)
 
+    -- ==================== ROW 1: CLEAN TITLEBAR (26px) ====================
     local hdr = CreateFrame("Frame", nil, f, "BackdropTemplate")
-    hdr:SetPoint("TOPLEFT", 2, -2)
-    hdr:SetPoint("TOPRIGHT", -2, -2)
+    hdr:SetPoint("TOPLEFT", 3, -3)
+    hdr:SetPoint("TOPRIGHT", -3, -3)
     hdr:SetHeight(HEADER_H)
     hdr:EnableMouse(true)
     hdr:RegisterForDrag("LeftButton")
-    QR.Theme.ApplyCardStyle(hdr, { 0.10, 0.09, 0.07, 0.92 }, { 0.55, 0.44, 0.24, 0.9 })
+    QR.Theme.ApplyCardStyle(hdr, { 0.10, 0.09, 0.07, 0.94 }, { 0.55, 0.44, 0.24, 0.92 })
     hdr:SetScript("OnDragStart", function()
         if not QR.State.db.settings.hudLocked then f:StartMoving() end
     end)
@@ -59,22 +64,22 @@ function QR.UI.RaidHUD:Init()
     f._header = hdr
 
     local titleText = hdr:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-    titleText:SetPoint("LEFT", 6, 0)
+    titleText:SetPoint("LEFT", 8, 0)
     titleText:SetJustifyH("LEFT")
     titleText:SetWordWrap(false)
     f._titleText = titleText
 
-    -- Universal right-side buttons: [-] [锁] [聊]
-    local btnCollapse = QR.Theme.CreateButton(hdr, 18, 16, "-", "secondary")
-    btnCollapse:SetPoint("RIGHT", -3, 0)
+    -- Only lightweight window controls live in Row 1 (plenty of breathing room!)
+    local btnCollapse = QR.Theme.CreateButton(hdr, 24, 20, "-", "secondary")
+    btnCollapse:SetPoint("RIGHT", -4, 0)
     btnCollapse:SetScript("OnClick", function()
         QR.State.db.settings.hudCollapsed = not QR.State.db.settings.hudCollapsed
         self:Refresh()
     end)
     f._btnCollapse = btnCollapse
 
-    local btnLock = QR.Theme.CreateButton(hdr, 22, 16, "锁", "secondary")
-    btnLock:SetPoint("RIGHT", btnCollapse, "LEFT", -2, 0)
+    local btnLock = QR.Theme.CreateButton(hdr, 28, 20, "锁", "secondary")
+    btnLock:SetPoint("RIGHT", btnCollapse, "LEFT", -4, 0)
     btnLock:SetScript("OnClick", function()
         QR.State.db.settings.hudLocked = not QR.State.db.settings.hudLocked
         QR.Compat.Print(QR.State.db.settings.hudLocked and "悬浮框体位置已锁定。" or "悬浮框体已解锁，拖动顶部标题栏可移动位置。")
@@ -82,20 +87,13 @@ function QR.UI.RaidHUD:Init()
     end)
     f._btnLock = btnLock
 
-    local btnChat = QR.Theme.CreateButton(hdr, 22, 16, "聊", "cyan")
-    btnChat:SetPoint("RIGHT", btnLock, "LEFT", -2, 0)
-    btnChat:SetScript("OnClick", function()
-        self.chatBarOpen = not self.chatBarOpen
-        self:Refresh()
-        if self.chatBarOpen and f._chatInput then
-            f._chatInput:SetFocus()
-        end
-    end)
-    f._btnChat = btnChat
+    local btnMgr = QR.Theme.CreateButton(hdr, 46, 20, "面板", "gold")
+    btnMgr:SetPoint("RIGHT", btnLock, "LEFT", -4, 0)
+    btnMgr:SetScript("OnClick", function() QR.UI.Manager:Show("raid") end)
+    f._btnMgr = btnMgr
 
-    -- Raid-mode buttons
-    local btnCols = QR.Theme.CreateButton(hdr, 26, 16, "4列", "secondary")
-    btnCols:SetPoint("RIGHT", btnChat, "LEFT", -2, 0)
+    local btnCols = QR.Theme.CreateButton(hdr, 38, 20, "4列", "secondary")
+    btnCols:SetPoint("RIGHT", btnMgr, "LEFT", -4, 0)
     btnCols:SetScript("OnClick", function()
         local maxG = QR.State:GetMaxGroups()
         local cur = QR.State.db.settings.hudColumns or 4
@@ -108,31 +106,28 @@ function QR.UI.RaidHUD:Init()
     end)
     f._btnCols = btnCols
 
-    local btnMgr = QR.Theme.CreateButton(hdr, 34, 16, "面板", "gold")
-    btnMgr:SetPoint("RIGHT", btnCols, "LEFT", -2, 0)
-    btnMgr:SetScript("OnClick", function() QR.UI.Manager:Show("raid") end)
-    f._btnMgr = btnMgr
+    -- ==================== ROW 2: STATUS + QUICK ACTION BAR (26px) ====================
+    local sub = CreateFrame("Frame", nil, f, "BackdropTemplate")
+    sub:SetPoint("TOPLEFT", hdr, "BOTTOMLEFT", 0, -3)
+    sub:SetPoint("TOPRIGHT", hdr, "BOTTOMRIGHT", 0, -3)
+    sub:SetHeight(SUB_H)
+    QR.Theme.ApplyCardStyle(sub, { 0.05, 0.06, 0.09, 0.90 }, { 0.22, 0.20, 0.15, 0.80 })
+    f._subBar = sub
 
-    local btnLaunch = QR.Theme.CreateButton(hdr, 34, 16, "开组", "primary")
-    btnLaunch:SetPoint("RIGHT", btnMgr, "LEFT", -2, 0)
-    btnLaunch:SetScript("OnClick", function() QR.UI.Launch:Show() end)
-    f._btnLaunch = btnLaunch
-
-    local btnCode = QR.Theme.CreateButton(hdr, 44, 16, "活动码", "cyan")
-    btnCode:SetPoint("RIGHT", btnLaunch, "LEFT", -2, 0)
-    btnCode:SetScript("OnClick", function()
-        local code, err = QR.State:ExportActivityCode()
-        if code then
-            QR.UI.Dialogs:ShowCopyCode("复制活动码 · 发微信群/YY", "团员粘贴此码即可一键自助加入：", code)
-        elseif err then
-            QR.Compat.PrintError(err)
+    local btnChat = QR.Theme.CreateButton(sub, 44, 20, "队聊", "cyan")
+    btnChat:SetPoint("RIGHT", -4, 0)
+    btnChat:SetScript("OnClick", function()
+        self.chatBarOpen = not self.chatBarOpen
+        self:Refresh()
+        if self.chatBarOpen and f._chatInput then
+            f._chatInput:SetFocus()
         end
     end)
-    f._btnCode = btnCode
+    f._btnChat = btnChat
 
-    -- 5-man Party-mode buttons (leader only)
-    local btnUpgrade = QR.Theme.CreateButton(hdr, 44, 16, "转团本", "gold")
-    btnUpgrade:SetPoint("RIGHT", btnMgr, "LEFT", -2, 0)
+    -- 5-man Party-mode actions (Row 2 right, crisp 5px spacing!)
+    local btnUpgrade = QR.Theme.CreateButton(sub, 56, 20, "转团本", "gold")
+    btnUpgrade:SetPoint("RIGHT", btnChat, "LEFT", -5, 0)
     btnUpgrade:SetScript("OnClick", function()
         if QR.UI.Manager then
             QR.UI.Manager.showUpgradeDrawer = true
@@ -142,25 +137,37 @@ function QR.UI.RaidHUD:Init()
     btnUpgrade:Hide()
     f._btnUpgrade = btnUpgrade
 
-    local btnRealParty = QR.Theme.CreateButton(hdr, 44, 16, "拉真队", "primary")
-    btnRealParty:SetPoint("RIGHT", btnUpgrade, "LEFT", -2, 0)
+    local btnRealParty = QR.Theme.CreateButton(sub, 56, 20, "拉真队", "primary")
+    btnRealParty:SetPoint("RIGHT", btnUpgrade, "LEFT", -5, 0)
     btnRealParty:SetScript("OnClick", function()
         QR.State:InviteOnlinePartyToRealGroup()
     end)
     btnRealParty:Hide()
     f._btnRealParty = btnRealParty
 
-    -- Sub summary strip
-    local sub = CreateFrame("Frame", nil, f, "BackdropTemplate")
-    sub:SetPoint("TOPLEFT", hdr, "BOTTOMLEFT", 0, -2)
-    sub:SetPoint("TOPRIGHT", hdr, "BOTTOMRIGHT", 0, -2)
-    sub:SetHeight(16)
-    QR.Theme.ApplyCardStyle(sub, { 0.05, 0.06, 0.09, 0.85 }, { 0.22, 0.20, 0.15, 0.75 })
-    f._subBar = sub
+    -- Raid-mode actions (Row 2 right, crisp 5px spacing!)
+    local btnLaunch = QR.Theme.CreateButton(sub, 46, 20, "开组", "primary")
+    btnLaunch:SetPoint("RIGHT", btnChat, "LEFT", -5, 0)
+    btnLaunch:SetScript("OnClick", function() QR.UI.Launch:Show() end)
+    btnLaunch:Hide()
+    f._btnLaunch = btnLaunch
+
+    local btnCode = QR.Theme.CreateButton(sub, 56, 20, "活动码", "cyan")
+    btnCode:SetPoint("RIGHT", btnLaunch, "LEFT", -5, 0)
+    btnCode:SetScript("OnClick", function()
+        local code, err = QR.State:ExportActivityCode()
+        if code then
+            QR.UI.Dialogs:ShowCopyCode("复制活动码 · 发微信群/YY", "团员粘贴此码即可一键自助加入：", code)
+        elseif err then
+            QR.Compat.PrintError(err)
+        end
+    end)
+    btnCode:Hide()
+    f._btnCode = btnCode
 
     local subText = sub:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    subText:SetPoint("LEFT", 5, 0)
-    subText:SetPoint("RIGHT", -5, 0)
+    subText:SetPoint("LEFT", 8, 0)
+    subText:SetPoint("RIGHT", btnChat, "LEFT", -6, 0)
     subText:SetJustifyH("LEFT")
     subText:SetWordWrap(false)
     f._subText = subText
@@ -178,15 +185,15 @@ function QR.UI.RaidHUD:Init()
 
     -- ==================== MODE A: 5-MAN VIRTUAL PARTY LIST ====================
     local partyBox = CreateFrame("Frame", nil, f)
-    partyBox:SetPoint("TOPLEFT", sub, "BOTTOMLEFT", 2, -3)
-    partyBox:SetSize(PARTY_W - 8, 5 * PARTY_ROW_H + 4 * PARTY_ROW_GAP)
+    partyBox:SetPoint("TOPLEFT", sub, "BOTTOMLEFT", 0, -4)
+    partyBox:SetSize(PARTY_W - 6, 5 * PARTY_ROW_H + 4 * PARTY_ROW_GAP)
     partyBox:Hide()
     f._partyBox = partyBox
 
     self.partyRows = {}
     for i = 1, 5 do
         local row = CreateFrame("Button", nil, partyBox, "BackdropTemplate")
-        row:SetSize(PARTY_W - 8, PARTY_ROW_H)
+        row:SetSize(PARTY_W - 6, PARTY_ROW_H)
         row:SetPoint("TOPLEFT", 0, -((i - 1) * (PARTY_ROW_H + PARTY_ROW_GAP)))
         QR.Theme.ApplyCardStyle(row, { 0.07, 0.09, 0.13, 0.94 }, { 0.18, 0.22, 0.30, 0.92 })
         row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
@@ -200,14 +207,14 @@ function QR.UI.RaidHUD:Init()
         local hpBar = row:CreateTexture(nil, "ARTWORK")
         hpBar:SetPoint("TOPLEFT", 4, -1)
         hpBar:SetPoint("BOTTOMLEFT", 4, 3)
-        hpBar:SetWidth(PARTY_W - 14)
+        hpBar:SetWidth(PARTY_W - 12)
         hpBar:SetTexture(STATUS_BAR_TEX)
         row._hpBar = hpBar
 
         local hpShade = row:CreateTexture(nil, "ARTWORK", nil, 1)
         hpShade:SetPoint("TOPLEFT", 4, -1)
         hpShade:SetPoint("BOTTOMRIGHT", -1, 3)
-        hpShade:SetColorTexture(0, 0, 0, 0.42)
+        hpShade:SetColorTexture(0, 0, 0, 0.44)
         row._hpShade = hpShade
 
         local xpBar = row:CreateTexture(nil, "OVERLAY")
@@ -219,31 +226,31 @@ function QR.UI.RaidHUD:Init()
         row._xpBar = xpBar
 
         local lvTxt = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        lvTxt:SetPoint("TOPLEFT", 8, -4)
-        lvTxt:SetWidth(34)
+        lvTxt:SetPoint("TOPLEFT", 9, -5)
+        lvTxt:SetWidth(40)
         lvTxt:SetJustifyH("LEFT")
         row._lvTxt = lvTxt
 
         local statusBadge = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        statusBadge:SetPoint("TOPRIGHT", -6, -4)
+        statusBadge:SetPoint("TOPRIGHT", -8, -5)
         statusBadge:SetJustifyH("RIGHT")
         row._statusBadge = statusBadge
 
         local nameTxt = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         nameTxt:SetPoint("LEFT", lvTxt, "RIGHT", 2, 0)
-        nameTxt:SetPoint("RIGHT", statusBadge, "LEFT", -4, 0)
+        nameTxt:SetPoint("RIGHT", statusBadge, "LEFT", -6, 0)
         nameTxt:SetJustifyH("LEFT")
         nameTxt:SetWordWrap(false)
         row._nameTxt = nameTxt
 
         local hpTxt = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        hpTxt:SetPoint("BOTTOMRIGHT", -6, 6)
+        hpTxt:SetPoint("BOTTOMRIGHT", -8, 6)
         hpTxt:SetJustifyH("RIGHT")
         row._hpTxt = hpTxt
 
         local zoneTxt = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        zoneTxt:SetPoint("BOTTOMLEFT", 8, 6)
-        zoneTxt:SetPoint("RIGHT", hpTxt, "LEFT", -6, 0)
+        zoneTxt:SetPoint("BOTTOMLEFT", 9, 6)
+        zoneTxt:SetPoint("RIGHT", hpTxt, "LEFT", -8, 0)
         zoneTxt:SetJustifyH("LEFT")
         zoneTxt:SetWordWrap(false)
         row._zoneTxt = zoneTxt
@@ -277,7 +284,7 @@ function QR.UI.RaidHUD:Init()
 
     -- ==================== MODE B: 10/20/25/40 RAID GRID ====================
     local grid = CreateFrame("Frame", nil, f)
-    grid:SetPoint("TOPLEFT", sub, "BOTTOMLEFT", 0, -3)
+    grid:SetPoint("TOPLEFT", sub, "BOTTOMLEFT", 0, -4)
     f._grid = grid
 
     for g = 1, 8 do
@@ -414,28 +421,28 @@ function QR.UI.RaidHUD:Init()
         self.groups[g] = gBox
     end
 
-    -- ==================== SHARED BOTTOM /q QUICK CHAT BAR ====================
+    -- ==================== SHARED BOTTOM /q QUICK CHAT BAR (28px) ====================
     local chatBar = CreateFrame("Frame", nil, f, "BackdropTemplate")
     chatBar:SetPoint("BOTTOMLEFT", 3, 3)
     chatBar:SetPoint("BOTTOMRIGHT", -3, 3)
     chatBar:SetHeight(CHAT_BAR_H - 4)
-    QR.Theme.ApplyCardStyle(chatBar, { 0.05, 0.07, 0.10, 0.95 }, { 0.24, 0.56, 0.78, 0.90 })
+    QR.Theme.ApplyCardStyle(chatBar, { 0.05, 0.07, 0.10, 0.96 }, { 0.24, 0.56, 0.78, 0.92 })
     chatBar:Hide()
     f._chatBar = chatBar
 
-    local btnPos = QR.Theme.CreateButton(chatBar, 38, 18, "坐标", "secondary")
-    btnPos:SetPoint("LEFT", 2, 0)
+    local btnPos = QR.Theme.CreateButton(chatBar, 42, 20, "坐标", "secondary")
+    btnPos:SetPoint("LEFT", 3, 0)
     btnPos:SetScript("OnClick", function()
         QR.State:SendGroupChat("pos")
     end)
 
-    local btnSend = QR.Theme.CreateButton(chatBar, 34, 18, "发送", "cyan")
-    btnSend:SetPoint("RIGHT", -2, 0)
+    local btnSend = QR.Theme.CreateButton(chatBar, 42, 20, "发送", "cyan")
+    btnSend:SetPoint("RIGHT", -3, 0)
 
-    local chatIn = QR.Theme.CreateInput(chatBar, 140, 18, "/q 发队聊消息...")
+    local chatIn = QR.Theme.CreateInput(chatBar, 140, 20, "/q 发队聊消息...")
     chatIn:ClearAllPoints()
-    chatIn:SetPoint("LEFT", btnPos, "RIGHT", 3, 0)
-    chatIn:SetPoint("RIGHT", btnSend, "LEFT", -3, 0)
+    chatIn:SetPoint("LEFT", btnPos, "RIGHT", 4, 0)
+    chatIn:SetPoint("RIGHT", btnSend, "LEFT", -4, 0)
     local function doQuickChat()
         local txt = QR.Compat.Trim(chatIn:GetText())
         if txt ~= "" then
@@ -518,7 +525,8 @@ function QR.UI.RaidHUD:Refresh()
     local myMember = QR.State:GetMyMember()
     local myMKey = myMember and myMember.key or nil
     local collapsed = QR.State.db.settings.hudCollapsed
-    local chatExtraH = self.chatBarOpen and (CHAT_BAR_H + 2) or 0
+    local chatExtraH = self.chatBarOpen and (CHAT_BAR_H + 3) or 0
+    local chromeH = HEADER_H + SUB_H + 10
 
     f._btnCollapse:SetLabel(collapsed and "+" or "-")
     f._btnLock:SetActiveStyle(QR.State.db.settings.hudLocked)
@@ -532,16 +540,19 @@ function QR.UI.RaidHUD:Refresh()
         f._btnLaunch:Hide()
         f._btnCode:Hide()
 
-        f._btnMgr:ClearAllPoints()
-        f._btnMgr:SetPoint("RIGHT", f._btnChat, "LEFT", -2, 0)
+        -- Row 1: Spacious title + 3 compact window controls ([面板] [锁] [-])
+        f._titleText:ClearAllPoints()
+        f._titleText:SetPoint("LEFT", f._header, "LEFT", 8, 0)
+        f._titleText:SetPoint("RIGHT", f._btnMgr, "LEFT", -8, 0)
+
+        -- Row 2: Compact status on left + spacious action buttons on right
         f._btnUpgrade:SetShown(isLeader)
         f._btnRealParty:SetShown(isLeader)
-        local leftAnchorBtn = isLeader and f._btnRealParty or f._btnMgr
-        f._titleText:ClearAllPoints()
-        f._titleText:SetPoint("LEFT", f._header, "LEFT", 6, 0)
-        f._titleText:SetPoint("RIGHT", leftAnchorBtn, "LEFT", -4, 0)
+        local subLeftAnchor = isLeader and f._btnRealParty or f._btnChat
+        f._subText:ClearAllPoints()
+        f._subText:SetPoint("LEFT", f._subBar, "LEFT", 8, 0)
+        f._subText:SetPoint("RIGHT", subLeftAnchor, "LEFT", -6, 0)
 
-        -- Gather ordered members (leader first, then slots)
         local ordered = {}
         for _, m in pairs(raid.members) do ordered[#ordered + 1] = m end
         table.sort(ordered, function(a, b)
@@ -553,22 +564,22 @@ function QR.UI.RaidHUD:Refresh()
 
         local visibleCount = math.max(1, math.min(5, #ordered))
         local listH = visibleCount * PARTY_ROW_H + math.max(0, visibleCount - 1) * PARTY_ROW_GAP
-        local frameH = collapsed and (HEADER_H + 16 + 8 + chatExtraH) or (HEADER_H + 16 + 11 + listH + 4 + chatExtraH)
+        local frameH = collapsed and (chromeH + chatExtraH) or (chromeH + 4 + listH + 3 + chatExtraH)
         f:SetSize(PARTY_W, frameH)
         f:SetBackdropBorderColor(0.24, 0.58, 0.82, 0.95)
         f._header:SetBackdropBorderColor(0.28, 0.68, 0.92, 0.95)
 
         f._titleText:SetText(string.format("|cFF52D1FF%s|r |cFFAEB6C8(%d/5)|r", raid.title, total))
         if raid.pendingJoin and not isLeader then
-            f._subText:SetText(string.format("|cFFF2BE35连接队长 %s 中...|r", QR.Compat.DisplayName(raid.leader)))
+            f._subText:SetText(string.format("|cFFF2BE35连接 %s 中...|r", QR.Compat.DisplayName(raid.leader)))
         else
-            local altStr = altOnline > 0 and string.format(" |cFF38B6FF+%d小号|r", altOnline) or ""
-            f._subText:SetText(string.format("|cFF38D36E%d在线|r%s/%d · /q 队聊 · 按M看地图", online + busy, altStr, total))
+            local altStr = altOnline > 0 and string.format(" |cFF38B6FF+%d小|r", altOnline) or ""
+            f._subText:SetText(string.format("|cFF38D36E%d在线|r%s", online + busy, altStr))
         end
 
         f._partyBox:SetShown(not collapsed)
         if not collapsed then
-            local maxBarW = PARTY_W - 14
+            local maxBarW = PARTY_W - 12
             for i = 1, 5 do
                 local row = self.partyRows[i]
                 local m = ordered[i]
@@ -587,7 +598,6 @@ function QR.UI.RaidHUD:Refresh()
                     local aliasLabel = (m.alias and m.alias ~= "" and m.alias ~= disp) and (m.alias .. "(" .. disp .. ")") or disp
                     row._nameTxt:SetText((isRL and "|cFFFFD100*|r" or "") .. QR.Compat.ColorizeName(aliasLabel, dispCls))
 
-                    -- Status badge + border + HP bar
                     local badge = ""
                     local hpRatio = 1.0
                     local hpColorR, hpColorG, hpColorB, hpColorA = cc.r * 0.72, cc.g * 0.72, cc.b * 0.72, 0.86
@@ -606,7 +616,7 @@ function QR.UI.RaidHUD:Refresh()
                         row:SetBackdropBorderColor(0.98, 0.22, 0.22, 1.0)
                     else
                         if m.inCombat then
-                            badge = "|cFFF08A38战斗|r"
+                            badge = "|cFFF08A38战斗中|r"
                             row:SetBackdropBorderColor(0.94, 0.54, 0.22, 1.0)
                         elseif m.status == "alt_online" then
                             badge = "|cFF5ED0FF小号|r"
@@ -631,9 +641,10 @@ function QR.UI.RaidHUD:Refresh()
                             elseif m.hpPct < 70 then
                                 hpColorR, hpColorG, hpColorB, hpColorA = 0.85, 0.56, 0.14, 0.88
                             end
-                        elseif m.hpPct == -1 then
+                        else
+                            -- Secret Value HP (WoW 12.x): render clean class-colored bar without misleading text
                             hpRatio = 1.0
-                            hpText = "战斗"
+                            hpText = ""
                         end
                     end
 
@@ -665,7 +676,7 @@ function QR.UI.RaidHUD:Refresh()
     f._btnUpgrade:Hide()
     f._btnRealParty:Hide()
     f:SetBackdropBorderColor(0.48, 0.38, 0.22, 0.88)
-    f._header:SetBackdropBorderColor(0.55, 0.44, 0.24, 0.90)
+    f._header:SetBackdropBorderColor(0.55, 0.44, 0.24, 0.92)
 
     local maxG = QR.State:GetMaxGroups()
     local myGroup = myMember and myMember.group or 1
@@ -681,34 +692,36 @@ function QR.UI.RaidHUD:Refresh()
     local rows = math.ceil(maxG / cols)
 
     local gridW = cols * GROUP_W + (cols - 1) * GROUP_GAP
-    local minW = isLeader and 376 or 272
+    local minW = isLeader and 376 or 276
     local frameW = collapsed and minW or math.max(minW, gridW + 8)
-    local frameH = collapsed and (HEADER_H + 16 + 8 + chatExtraH) or (HEADER_H + 16 + 11 + rows * GROUP_H + (rows - 1) * GROUP_GAP + 2 + chatExtraH)
+    local frameH = collapsed and (chromeH + chatExtraH) or (chromeH + 4 + rows * GROUP_H + (rows - 1) * GROUP_GAP + 3 + chatExtraH)
 
     f:SetSize(frameW, frameH)
     local showCols = (maxG > 2 and not collapsed)
     f._btnCols:SetShown(showCols)
-    f._btnMgr:ClearAllPoints()
-    if showCols then
-        f._btnMgr:SetPoint("RIGHT", f._btnCols, "LEFT", -2, 0)
-    else
-        f._btnMgr:SetPoint("RIGHT", f._btnChat, "LEFT", -2, 0)
-    end
+    f._btnCols:SetLabel(cols .. "列")
+
+    -- Row 1: Title + compact window controls ([列数] [面板] [锁] [-])
+    local leftHdrAnchor = showCols and f._btnCols or f._btnMgr
+    f._titleText:ClearAllPoints()
+    f._titleText:SetPoint("LEFT", f._header, "LEFT", 8, 0)
+    f._titleText:SetPoint("RIGHT", leftHdrAnchor, "LEFT", -8, 0)
+
+    -- Row 2: Live status + RL actions ([活动码] [开组] [队聊])
     f._btnLaunch:SetShown(isLeader)
     f._btnCode:SetShown(isLeader)
-    local leftAnchorBtn = isLeader and f._btnCode or f._btnMgr
-    f._titleText:ClearAllPoints()
-    f._titleText:SetPoint("LEFT", f._header, "LEFT", 5, 0)
-    f._titleText:SetPoint("RIGHT", leftAnchorBtn, "LEFT", -4, 0)
+    local leftSubAnchor = isLeader and f._btnCode or f._btnChat
+    f._subText:ClearAllPoints()
+    f._subText:SetPoint("LEFT", f._subBar, "LEFT", 8, 0)
+    f._subText:SetPoint("RIGHT", leftSubAnchor, "LEFT", -6, 0)
 
-    f._btnCols:SetLabel(cols .. "列")
     f._titleText:SetText(string.format("|cFFFFD100%s|r |cFFAEB6C8(%d人)|r", raid.title, raid.size))
     if raid.pendingJoin and not isLeader then
-        f._subText:SetText(string.format("|cFFF2BE35连接团长 %s 中（自动重试）...|r", QR.Compat.DisplayName(raid.leader)))
+        f._subText:SetText(string.format("|cFFF2BE35连接团长 %s 中...|r", QR.Compat.DisplayName(raid.leader)))
     else
-        local altStr = altOnline > 0 and string.format(" |cFF38B6FF+%d小号|r", altOnline) or ""
-        local groupPrefix = myMember and string.format("|cFFFFD100★第%d队|r", myGroup) or "|cFFFFD100★场外团长|r"
-        f._subText:SetText(string.format("%s · |cFF38D36E%d大号|r%s/%d · %s", groupPrefix, online + busy, altStr, total, raid.startTime))
+        local altStr = altOnline > 0 and string.format(" |cFF38B6FF+%d小|r", altOnline) or ""
+        local groupPrefix = myMember and string.format("|cFFFFD100★%d队|r", myGroup) or "|cFFFFD100★场外|r"
+        f._subText:SetText(string.format("%s · |cFF38D36E%d大|r%s/%d · %s", groupPrefix, online + busy, altStr, total, raid.startTime))
     end
 
     f._grid:SetShown(not collapsed)
